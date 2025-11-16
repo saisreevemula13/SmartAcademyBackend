@@ -3,6 +3,7 @@ using Application.Exceptions;
 using Application.Interfaces;
 using AutoMapper;
 using Domain.Entities;
+using Infrastructure.Repositories;
 
 namespace Infrastructure.Service
 {
@@ -11,9 +12,9 @@ namespace Infrastructure.Service
             private readonly ICourseRepository _repository;
             private readonly IMapper _mapper;
 
-            public CourseService(ICourseRepository repo, IMapper mapper)
+            public CourseService(ICourseRepository repository, IMapper mapper)
             {
-                _repository = repo;
+             _repository = repository;
                 _mapper = mapper;
             }
 

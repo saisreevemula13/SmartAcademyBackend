@@ -1,4 +1,5 @@
 ﻿using Application.DTO;
+using Domain.Entities;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
@@ -18,50 +19,68 @@ namespace SmartAcademy.Controllers
             _config = config;
         }
 
+        // ------------------------ LOGIN ------------------------
         [HttpPost("login")]
-        public IActionResult Login(LoginDTO dto)
+        public IActionResult Login([FromBody] LoginDTO dto)
         {
-            // Step 1: Validate user (replace with DB validation later)
+            if (!ModelState.IsValid)
+                return BadRequest("Invalid request body");
+
             var user = ValidateUser(dto.Username, dto.Password);
             if (user == null)
                 return Unauthorized("Invalid username or password");
 
-            // Step 2: Create JWT token
             var token = GenerateToken(user);
 
-            return Ok(new { token });
+            return Ok(new
+            {
+                token,
+                user.Id,
+                user.Username,
+                user.Email,
+                user.Role
+            });
         }
 
-        // TEMPORARY METHOD — replace with DB lookup later
-        private dynamic ValidateUser(string username, string password)
+        // ------------------------ USER VALIDATION ------------------------
+        private User? ValidateUser(string username, string password)
         {
+            // TODO: Replace this with DB + hashed password check
             if (username == "admin" && password == "123")
             {
-                return new
+                return new User
                 {
                     Id = 1,
                     Username = "admin",
-                    Email = "admin@gmail.com"
+                    Email = "admin@gmail.com",
+                    Role = "Admin"
                 };
             }
+
             return null;
         }
 
-        private string GenerateToken(dynamic user)
+        // ------------------------ TOKEN GENERATION ------------------------
+        private string GenerateToken(User user)
         {
             var jwt = _config.GetSection("Jwt");
-            var securityKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt["Key"]!));
-            var creds = new SigningCredentials(securityKey, SecurityAlgorithms.HmacSha256);
 
-            // Claims
-            var claims = new[]
+            var securityKey = new SymmetricSecurityKey(
+                Encoding.UTF8.GetBytes(jwt["Key"]!)
+            );
+            var creds = new SigningCredentials(
+                securityKey,
+                SecurityAlgorithms.HmacSha256
+            );
+
+            var claims = new List<Claim>
             {
-            new Claim("userId", user.Id.ToString()),
-            new Claim(ClaimTypes.Name, user.Username),
-            new Claim("email", user.Email)
-        };
+                new Claim("UserId", user.Id.ToString()),
+                new Claim(ClaimTypes.Name, user.Username),
+                new Claim(ClaimTypes.Email, user.Email),
+                new Claim(ClaimTypes.Role, user.Role)     // IMPORTANT
+            };
 
-            // Create JWT Token object
             var token = new JwtSecurityToken(
                 issuer: jwt["Issuer"],
                 audience: jwt["Audience"],
@@ -70,7 +89,6 @@ namespace SmartAcademy.Controllers
                 signingCredentials: creds
             );
 
-            // Convert token object → string
             return new JwtSecurityTokenHandler().WriteToken(token);
         }
     }

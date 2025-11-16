@@ -14,7 +14,7 @@ using Microsoft.EntityFrameworkCore;
 using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
-// jwt validation here
+//jwt validation here
 var jwtSettings = builder.Configuration.GetSection("Jwt");
 var key = Encoding.UTF8.GetBytes(jwtSettings["Key"]!);
 
@@ -50,6 +50,8 @@ Log.Logger = new LoggerConfiguration()
     .CreateLogger();
 // Step 2️⃣: Tell the host to use Serilog
 builder.Host.UseSerilog();
+//Build app (can throw exceptions if DI or config fails)
+var app = builder.Build();
 
 // Everything below is wrapped in try–catch
 try
@@ -87,11 +89,19 @@ try
 
     //EF Core DbContext
     builder.Services.AddDbContext<AppDbContext>(options =>
-        options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection"))
-    );
+    options.UseSqlServer(
+        builder.Configuration.GetConnectionString("DefaultConnection"),
+        sql =>
+        {
+            sql.EnableRetryOnFailure(
+                maxRetryCount: 5,
+                maxRetryDelay: TimeSpan.FromSeconds(10),
+                errorNumbersToAdd: null
+            );
+        })
+);
 
-    //Build app (can throw exceptions if DI or config fails)
-    var app = builder.Build();
+
 
     //Serilog HTTP request logging
     app.UseSerilogRequestLogging();
@@ -129,3 +139,4 @@ finally
     // Always flush remaining log entries
     Log.CloseAndFlush();
 }
+
