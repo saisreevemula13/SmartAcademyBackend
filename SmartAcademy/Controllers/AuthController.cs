@@ -1,10 +1,12 @@
 ﻿using Application.DTO;
 using Domain.Entities;
+using Infrastructure.Data;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
+using Microsoft.EntityFrameworkCore;
 
 namespace SmartAcademy.Controllers
 {
@@ -13,24 +15,26 @@ namespace SmartAcademy.Controllers
     public class AuthController : ControllerBase
     {
         private readonly IConfiguration _config;
+        private readonly AppDbContext _context;
 
-        public AuthController(IConfiguration config)
+        public AuthController(IConfiguration config, AppDbContext appDbContext)
         {
             _config = config;
+            _context=appDbContext;
         }
 
         // ------------------------ LOGIN ------------------------
         [HttpPost("login")]
-        public IActionResult Login([FromBody] LoginDTO dto)
+        public async Task<IActionResult> Login([FromBody] LoginDTO dto)
         {
             if (!ModelState.IsValid)
                 return BadRequest("Invalid request body");
 
-            var user = ValidateUser(dto.Username, dto.Password);
+            var user = await ValidateUser(dto.Username, dto.Password);
             if (user == null)
                 return Unauthorized("Invalid username or password");
 
-            var token = GenerateToken(user);
+            var token =  GenerateToken(user);
 
             return Ok(new
             {
@@ -43,21 +47,19 @@ namespace SmartAcademy.Controllers
         }
 
         // ------------------------ USER VALIDATION ------------------------
-        private User? ValidateUser(string username, string password)
+        private async Task<User?> ValidateUser(string username, string password)
         {
-            // TODO: Replace this with DB + hashed password check
-            if (username == "admin" && password == "123")
-            {
-                return new User
-                {
-                    Id = 1,
-                    Username = "admin",
-                    Email = "admin@gmail.com",
-                    Role = "Admin"
-                };
-            }
+            var user = await _context.Users
+                                .FirstOrDefaultAsync(u => u.Username == username);
 
-            return null;
+            if (user == null)
+                return null;
+
+            // 🔥 For now plain comparison (because your DB has plain hashes)
+            if (user.PasswordHash != password)
+                return null;
+
+            return user;
         }
 
         // ------------------------ TOKEN GENERATION ------------------------

@@ -6,7 +6,7 @@ using Microsoft.Identity.Web.Resource;
 
 namespace SmartAcademy.Controllers
 {
-   
+    //[Authorize(Roles = "Student")]
     [Route("api/[controller]")]
     [ApiController]
     [RequiredScope(RequiredScopesConfigurationKey = "AzureAd:Scopes")]
@@ -21,7 +21,7 @@ namespace SmartAcademy.Controllers
             _logger = logger;
         }
 
-        [Authorize]
+       
         [HttpGet]
         public async Task<IActionResult> GetAllStudents([FromQuery] string? filterOn, [FromQuery] string? filterQuery)
         {
