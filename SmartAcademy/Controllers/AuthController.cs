@@ -1,12 +1,13 @@
 ﻿using Application.DTO;
 using Domain.Entities;
 using Infrastructure.Data;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
-using Microsoft.EntityFrameworkCore;
 
 namespace SmartAcademy.Controllers
 {
@@ -24,13 +25,15 @@ namespace SmartAcademy.Controllers
         }
 
         // ------------------------ LOGIN ------------------------
+
+        [AllowAnonymous]
         [HttpPost("login")]
         public async Task<IActionResult> Login([FromBody] LoginDTO dto)
         {
             if (!ModelState.IsValid)
                 return BadRequest("Invalid request body");
 
-            var user = await ValidateUser(dto.Username, dto.Password);
+            var user = await ValidateUser(dto.Email, dto.Password);
             if (user == null)
                 return Unauthorized("Invalid username or password");
 
@@ -47,18 +50,25 @@ namespace SmartAcademy.Controllers
         }
 
         // ------------------------ USER VALIDATION ------------------------
-        private async Task<User?> ValidateUser(string username, string password)
+        private async Task<User?> ValidateUser(string email, string password)
         {
+           
             var user = await _context.Users
-                                .FirstOrDefaultAsync(u => u.Username == username);
+                                .FirstOrDefaultAsync(u => u.Email == email);
 
             if (user == null)
                 return null;
 
             // 🔥 For now plain comparison (because your DB has plain hashes)
-            if (user.PasswordHash != password)
-                return null;
+           
+            Console.WriteLine("Login Email: " + email);
+            Console.WriteLine("Found User Email: " + user.Email);
+            Console.WriteLine("Entered Password: " + password);
+            Console.WriteLine("DB Hash: " + user.PasswordHash);
+            Console.WriteLine("Verify Result: " + BCrypt.Net.BCrypt.Verify(password, user.PasswordHash));
 
+            if (!BCrypt.Net.BCrypt.Verify(password, user.PasswordHash))
+                return null;
             return user;
         }
 
@@ -92,6 +102,49 @@ namespace SmartAcademy.Controllers
             );
 
             return new JwtSecurityTokenHandler().WriteToken(token);
+        }
+
+        [AllowAnonymous]
+        [HttpPost("register")]
+        public async Task<IActionResult> Register([FromBody] RegisterDTO dto)
+        {
+            if (!ModelState.IsValid)
+            {
+                return BadRequest("Invalid request body");
+            }
+
+            var validRoles = new[] { "Admin", "Instructor", "Student" };
+            if (!validRoles.Contains(dto.Role))
+                return BadRequest("Invalid role. Allowed: Admin, Instructor, Student");
+            // check existing email
+            if (await _context.Users.AnyAsync(u => u.Email == dto.Email))
+                return BadRequest("Email already exists");
+            // hash password
+            string hashedPassword = BCrypt.Net.BCrypt.HashPassword(dto.Password);
+
+            // create new user
+            var user = new User
+            {
+                Username = dto.Username,
+                Email = dto.Email,
+                PasswordHash = hashedPassword,
+                Role = dto.Role     // important!
+            };
+            // save to DB
+            _context.Users.Add(user);
+            await _context.SaveChangesAsync();
+
+            return Ok(new
+            {
+                message = "User registered successfully",
+                user = new
+                {
+                    user.Id,
+                    user.Username,
+                    user.Email,
+                    user.Role
+                }
+            });
         }
     }
 }
